@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stickman Duel Arena ✦ Улучшенная</title>
+    <style>
+        :root {
+            --bg: #1a1a2e;
+            --accent: #e94560;
+            --gold: #f0c040;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #0a0a14;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 1000px;
+            height: 600px;
+            border: 3px solid #333;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 0 60px rgba(233,68,96,0.3);
+            background: #111;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+        .overlay {
+            position: absolute; top:0; left:0; width:100%; height:100%;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            pointer-events: none; z-index:10; transition: opacity 0.35s;
+        }
+        .overlay.active { pointer-events: all; opacity: 1; }
+        .overlay:not(.active) { opacity: 0; pointer-events: none; }
+        .menu-panel {
+            background: rgba(22,33,62,0.96); border:2px solid #e94560; border-radius:16px;
+            padding: 30px 40px; text-align:center; backdrop-filter:blur(8px);
+            box-shadow:0 0 40px rgba(0,0,0,0.6); max-width:650px; width:90%;
+        }
+        .menu-panel h1 { font-size:2.6em; color:#fff; letter-spacing:3px; text-shadow:0 0 30px #e94560; margin-bottom:6px; }
+        .menu-panel h2 { font-size:1.4em; color:#f0c040; margin-bottom:20px; }
+        button {
+            padding:12px 24px; font-size:1em; font-weight:bold; border:2px solid #e94560;
+            background:#0f3460; color:#fff; border-radius:25px; cursor:pointer; letter-spacing:1px;
+            transition:0.2s; outline:none; min-width:100px; margin:4px;
+        }
+        button:hover { background:#e94560; border-color:#fff; transform:translateY(-2px); box-shadow:0 8px 20px rgba(233,68,96,0.5); }
+        button.selected { background:#e94560; border-color:#fff; box-shadow:0 0 25px #e94560; }
+        .color-swatch {
+            width:36px; height:36px; border-radius:50%; border:3px solid #555; cursor:pointer;
+            display:inline-block; margin:2px; transition:0.2s;
+        }
+        .color-swatch:hover { border-color:#fff; transform:scale(1.2); }
+        .color-swatch.selected { border-color:#fff; box-shadow:0 0 20px #fff; transform:scale(1.15); }
+        .player-section { display:inline-block; vertical-align:top; margin:10px 20px; padding:15px; border-radius:12px; background:rgba(0,0,0,0.3); border:1px solid #444; }
+        .player-section h4 { color:#f0c040; margin-bottom:8px; }
+        #hud {
+            position:absolute; top:10px; left:10px; right:10px; display:flex;
+            justify-content:space-between; z-index:5; pointer-events:none;
+        }
+        .health-bar-container { width:200px; height:18px; background:#333; border-radius:9px; overflow:hidden; border:2px solid #555; }
+        .health-bar { height:100%; transition:width 0.3s; border-radius:7px; }
+        .health-p1 { background:linear-gradient(90deg, #ff4444, #ff6666); }
+        .health-p2 { background:linear-gradient(90deg, #4488ff, #66aaff); }
+        .health-boss { background:linear-gradient(90deg, #ff8800, #ffaa00); }
+        .hud-label { color:#fff; font-weight:bold; font-size:0.9em; text-shadow:0 0 8px #000; }
+    </style>
+</head>
+<body>
+<div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+    <div class="overlay active" id="menu-main">
+        <div class="menu-panel">
+            <h1>⚔️ STICKMAN DUEL</h1><h2>ARENA</h2>
+            <p style="color:#bbb;">Выберите режим</p>
+            <button onclick="selectMode('duel')">⚡ Дуэль 1v1</button>
+            <button onclick="selectMode('boss')">👹 Боссы</button>
+            <button onclick="selectMode('survival')">🧟 Выживание</button>
+        </div>
+    </div>
+    <div class="overlay" id="menu-setup">
+        <div class="menu-panel" style="max-width:750px;">
+            <h2>Настройка бойцов</h2>
+            <div style="display:flex; flex-wrap:wrap; justify-content:center;">
+                <div class="player-section">
+                    <h4>🎮 Игрок 1 (WASD + F)</h4>
+                    <p>Цвет:</p><div id="p1-colors" class="btn-row"></div>
+                    <p style="margin-top:8px;">Оружие:</p><div id="p1-weapons" class="btn-row"></div>
+                </div>
+                <div class="player-section">
+                    <h4>🎮 Игрок 2 (Стрелки + L)</h4>
+                    <p>Цвет:</p><div id="p2-colors" class="btn-row"></div>
+                    <p style="margin-top:8px;">Оружие:</p><div id="p2-weapons" class="btn-row"></div>
+                </div>
+            </div>
+            <button onclick="startGame()" style="margin-top:18px; font-size:1.2em;">🔥 В БОЙ!</button>
+            <button onclick="goToMainMenu()" style="background:#333;">↩ Назад</button>
+        </div>
+    </div>
+    <div class="overlay" id="menu-result">
+        <div class="menu-panel">
+            <h1 id="result-title">ПОБЕДА!</h1>
+            <p id="result-text" style="color:#f0c040; font-size:1.2em;"></p>
+            <button onclick="restartGame()">🔄 Реванш</button>
+            <button onclick="goToMainMenu()">🏠 Меню</button>
+        </div>
+    </div>
+    <div id="hud" style="display:none;">
+        <div><div class="hud-label">Игрок 1</div><div class="health-bar-container"><div class="health-bar health-p1" id="hp1-bar" style="width:100%;"></div></div></div>
+        <div style="text-align:center;" id="boss-hp-container" hidden>
+            <div class="hud-label">👹 Босс</div><div class="health-bar-container" style="width:250px;"><div class="health-bar health-boss" id="boss-hp-bar" style="width:100%;"></div></div>
+            <div style="color:#ff0; font-size:0.8em;" id="wave-display"></div>
+        </div>
+        <div><div class="hud-label">Игрок 2</div><div class="health-bar-container"><div class="health-bar health-p2" id="hp2-bar" style="width:100%;"></div></div></div>
+    </div>
+</div>
+<script>
+    (function() {
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const W=1000, H=600;
+        canvas.width=W; canvas.height=H;
+        const GROUND_Y=520, GRAVITY=1400;
+        let gameState='menu', selectedMode='duel';
+        let p1Color='#ff3333', p2Color='#4488ff';
+        let p1WeaponId='sword', p2WeaponId='sword';
+        let players=[], projectiles=[], particles=[], bosses=[], enemies=[];
+        let survivalWave=0, survivalEnemiesRemaining=0, bossDefeated=0;
+        let screenShake=0, shakeX=0, shakeY=0;
+
+        const COLORS = ['#ff3333','#4488ff','#44dd44','#ffdd00','#cc44ff','#ff8800','#ffffff','#00dddd','#ff66aa','#aaff00'];
+        const WEAPONS = [
+            { id:'sword', name:'Меч', icon:'🗡️', type:'melee', damage:32, swingTime:0.28, reach:60, cooldown:0.15, color:'#silver' },
+            { id:'katana', name:'Катана', icon:'⚔️', type:'melee', damage:36, swingTime:0.22, reach:65, cooldown:0.1, color:'#e8e8e8' },
+            { id:'spear', name:'Копьё', icon:'🔱', type:'melee', damage:28, swingTime:0.32, reach:80, cooldown:0.2, color:'#8B5A2B' },
+            { id:'hammer', name:'Молот', icon:'🔨', type:'melee', damage:50, swingTime:0.5, reach:52, cooldown:0.35, color:'#666' },
+            { id:'pistol', name:'Пистолет', icon:'🔫', type:'ranged', damage:18, swingTime:0.15, reach:400, cooldown:0.4, color:'#444', projectileSpeed:800, projectileColor:'#ffdd00' },
+            { id:'shotgun', name:'Дробовик', icon:'💥', type:'ranged', damage:12, swingTime:0.2, reach:250, cooldown:0.7, color:'#555', projectileSpeed:600, projectileColor:'#ff9944', pellets:5, spread:0.35 }
+        ];
+
+        function hexToRgb(h){ const r=parseInt(h.slice(1,3),16), g=parseInt(h.slice(3,5),16), b=parseInt(h.slice(5,7),16); return{r,g,b}; }
+        function dist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+        function rand(mn,mx){ return Math.random()*(mx-mn)+mn; }
+        function clamp(v,min,max){ return Math.max(min,Math.min(max,v)); }
+
+        class Particle{
+            constructor(x,y,vx,vy,color,life=0.5,size=3){ this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.color=color;this.life=life;this.maxLife=life;this.size=size; }
+            update(dt){ this.life-=dt; this.x+=this.vx*dt; this.y+=this.vy*dt; this.vy+=GRAVITY*0.5*dt; }
+            draw(ctx){
+                const alpha=this.life/this.maxLife;
+                let col=this.color;
+                if(col.startsWith('#')){ const rgb=hexToRgb(col); ctx.fillStyle=`rgba(${rgb.r},${rgb.g},${rgb.b},${alpha})`; }
+                else ctx.fillStyle=col;
+                ctx.beginPath(); ctx.arc(this.x,this.y,this.size*alpha,0,Math.PI*2); ctx.fill();
+            }
+            get alive(){ return this.life>0; }
+        }
+        function spawnParticles(x,y,count,color,power=300){
+            for(let i=0;i<count;i++){
+                const angle=rand(0,Math.PI*2), speed=rand(power*0.3,power);
+                particles.push(new Particle(x,y,Math.cos(angle)*speed,Math.sin(angle)*speed-rand(0,200),color,rand(0.2,0.6),rand(1.5,4)));
+            }
+        }
+
+        class Projectile{
+            constructor(x,y,vx,vy,damage,owner,color){
+                this.x=x;this.y=y;this.vx=vx;this.vy=vy;this.damage=damage;this.owner=owner;this.color=color;
+                this.radius=4; this.life=1.5; this.hitEntities=new Set([owner]);
+            }
+            update(dt){ this.life-=dt; this.x+=this.vx*dt; this.y+=this.vy*dt; }
+            draw(ctx){
+                ctx.fillStyle=this.color; ctx.beginPath(); ctx.arc(this.x,this.y,this.radius,0,Math.PI*2); ctx.fill();
+                ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(this.x,this.y,this.radius*0.5,0,Math.PI*2); ctx.fill();
+            }
+            get alive(){ return this.life>0 && this.x>-50 && this.x<W+50 && this.y>-50 && this.y<H+50; }
+        }
+
+        class Player{
+            constructor(x,y,color,weaponId,id){
+                this.id=id; this.x=x;this.y=y;this.vx=0;this.vy=0;this.color=color;this.weaponId=weaponId;
+                this.weaponDef=WEAPONS.find(w=>w.id===weaponId)||WEAPONS[0];
+                this.facing=id===1?1:-1; this.health=200; this.maxHealth=200; // УВЕЛИЧЕНО
+                this.onGround=false; this.jumpsLeft=2;
+                this.attackTimer=0; this.attackCooldown=0; this.attackProgress=0; this.hasHitThisSwing=new Set();
+                this.stunTimer=0; this.headRadius=11; this.bodyHeight=50; this.invincibleTimer=0;
+            }
+            get weapon(){ return this.weaponDef; }
+            get headX(){ return this.x; }
+            get headY(){ return this.y-this.bodyHeight-this.headRadius; }
+            get neckY(){ return this.y-this.bodyHeight; }
+            get shoulderY(){ return this.y-this.bodyHeight+8; }
+            get hipY(){ return this.y; }
+            get shoulderX(){ return this.x+this.facing*6; }
+            getHandPos(){
+                const sx=this.shoulderX, sy=this.shoulderY;
+                let armA=-0.3, foreA=-0.6;
+                if(this.attackTimer>0 && this.weapon.type==='melee'){
+                    const p=this.attackProgress;
+                    armA = this.facing>0 ? -2.5 + p*3.7 : Math.PI+2.5 - p*3.7;
+                    foreA=armA+0.6;
+                }else if(this.attackTimer>0 && this.weapon.type==='ranged'){
+                    armA=-0.6; foreA=-1.2;
+                }
+                const ul=17, fl=16;
+                const ex=sx+Math.cos(armA)*ul*this.facing, ey=sy+Math.sin(armA)*ul;
+                const hx=ex+Math.cos(foreA)*fl*this.facing, hy=ey+Math.sin(foreA)*fl;
+                return {x:hx,y:hy,elbowX:ex,elbowY:ey,shoulderX:sx,shoulderY:sy};
+            }
+            update(dt){
+                if(this.stunTimer>0){ this.stunTimer-=dt; this.vx*=0.85; }
+                if(this.invincibleTimer>0) this.invincibleTimer-=dt;
+                if(this.attackCooldown>0) this.attackCooldown-=dt;
+                if(this.attackTimer>0){
+                    this.attackTimer-=dt;
+                    if(this.attackTimer<=0){ this.attackTimer=0; this.attackProgress=0; this.hasHitThisSwing.clear(); }
+                    else this.attackProgress=1-(this.attackTimer/this.weapon.swingTime);
+                }
+                this.vy+=GRAVITY*dt; this.x+=this.vx*dt; this.y+=this.vy*dt; this.vx*=0.92;
+                if(this.y>=GROUND_Y){ this.y=GROUND_Y; this.vy=0; this.onGround=true; this.jumpsLeft=2; }
+                else this.onGround=false;
+                this.x=clamp(this.x,30,970);
+            }
+            jump(){ if(this.jumpsLeft>0 && this.stunTimer<=0){ this.vy=-620; this.jumpsLeft--; this.onGround=false; } }
+            attack(){
+                if(this.attackCooldown<=0 && this.attackTimer<=0 && this.stunTimer<=0){
+                    this.attackTimer=this.weapon.swingTime; this.attackProgress=0;
+                    this.attackCooldown=this.weapon.cooldown; this.hasHitThisSwing.clear();
+                    if(this.weapon.type==='ranged') this.fireProjectile();
+                }
+            }
+            fireProjectile(){
+                const hand=this.getHandPos();
+                const speed=this.weapon.projectileSpeed, vx=this.facing*speed, vy=rand(-40,40);
+                const pellets=this.weapon.pellets||1, spread=this.weapon.spread||0;
+                for(let i=0;i<pellets;i++){
+                    const angle=Math.atan2(vy,vx)+rand(-spread,spread);
+                    const s=speed*(0.85+Math.random()*0.3);
+                    projectiles.push(new Projectile(hand.x,hand.y,Math.cos(angle)*s,Math.sin(angle)*s,
+                        this.weapon.damage,this,this.weapon.projectileColor));
+                }
+                spawnParticles(hand.x,hand.y,4,'#ffaa00',150);
+            }
+            takeDamage(amount,attacker){
+                if(this.invincibleTimer>0) return;
+                this.health-=amount; this.stunTimer=0.15; this.invincibleTimer=0.1;
+                this.vx+=(attacker? (this.x>attacker.x?300:-300):0); this.vy-=200;
+                spawnParticles(this.x,this.y-30,8,this.color,250);
+                if(this.health<0) this.health=0;
+            }
+            draw(ctx){
+                if(this.invincibleTimer>0 && Math.floor(this.invincibleTimer*30)%2===0) return;
+                const rgb=hexToRgb(this.color), col=`rgb(${rgb.r},${rgb.g},${rgb.b})`;
+                const dark=`rgb(${Math.floor(rgb.r*0.6)},${Math.floor(rgb.g*0.6)},${Math.floor(rgb.b*0.6)})`;
+                ctx.lineWidth=3.5; ctx.lineCap='round';
+                ctx.fillStyle=col; ctx.strokeStyle=dark;
+                ctx.beginPath(); ctx.arc(this.headX,this.headY,this.headRadius,0,Math.PI*2); ctx.fill(); ctx.stroke();
+                ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(this.headX+this.facing*3,this.headY-2,3.5,0,Math.PI*2); ctx.fill();
+                ctx.fillStyle='#000'; ctx.beginPath(); ctx.arc(this.headX+this.facing*4.5,this.headY-2,1.8,0,Math.PI*2); ctx.fill();
+                ctx.strokeStyle=col; ctx.lineWidth=4;
+                ctx.beginPath(); ctx.moveTo(this.x,this.neckY); ctx.lineTo(this.hipX,this.hipY); ctx.stroke();
+                // ПРЯМЫЕ НОГИ
+                const hipX=this.x, hipY=this.hipY;
+                for(let side=-1;side<=1;side+=2){
+                    const footX = hipX + side * 14;
+                    const footY = this.onGround ? GROUND_Y : hipY + 38; // 38 = длина ноги
+                    ctx.beginPath();
+                    ctx.moveTo(hipX, hipY);
+                    ctx.lineTo(footX, footY);
+                    ctx.stroke();
+                }
+                const hd=this.getHandPos();
+                const shX=hd.shoulderX, shY=hd.shoulderY;
+                ctx.strokeStyle=col; ctx.lineWidth=3.5;
+                ctx.beginPath(); ctx.moveTo(shX,shY); ctx.lineTo(hd.elbowX,hd.elbowY); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(hd.elbowX,hd.elbowY); ctx.lineTo(hd.x,hd.y); ctx.stroke();
+                const lShoulderX=this.x-this.facing*6;
+                ctx.beginPath(); ctx.moveTo(lShoulderX,shY); ctx.lineTo(lShoulderX-this.facing*8,shY+14); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(lShoulderX-this.facing*8,shY+14); ctx.lineTo(lShoulderX-this.facing*6,shY+26); ctx.stroke();
+                this.drawWeapon(ctx,hd.x,hd.y, hd);
+            }
+            drawWeapon(ctx,hx,hy, handData){
+                const w=this.weapon; ctx.save(); ctx.translate(hx,hy);
+                let angle = this.facing>0?0.4:Math.PI-0.4;
+                if(this.attackTimer>0 && w.type==='melee'){
+                    const p=this.attackProgress;
+                    angle = this.facing>0? -2.2+p*3.7 : Math.PI+2.2-p*3.7;
+                }
+                ctx.rotate(angle);
+                const len=w.reach*0.75;
+                ctx.fillStyle=w.color; ctx.strokeStyle='#222'; ctx.lineWidth=2.2;
+
+                if(w.id==='sword'){
+                    // Меч: гарда, рукоять, клинок
+                    ctx.fillStyle='#silver'; ctx.strokeStyle='#111';
+                    ctx.fillRect(-2,-8, len*0.15, 16); // гарда
+                    ctx.strokeRect(-2,-8, len*0.15, 16);
+                    ctx.fillStyle='#8B4513';
+                    ctx.fillRect(len*0.1, -3, len*0.15, 6); // рукоять
+                    ctx.fillStyle='#silver';
+                    ctx.fillRect(len*0.22, -2.5, len*0.7, 5); // клинок
+                    ctx.strokeRect(len*0.22, -2.5, len*0.7, 5);
+                    ctx.fillStyle='#fff'; ctx.fillRect(len*0.7, -1.5, len*0.3, 3);
+                }else if(w.id==='katana'){
+                    // Катана: изогнутый клинок, длинная рукоять
+                    ctx.fillStyle='#444'; ctx.fillRect(0, -4, len*0.2, 8); // цуба
+                    ctx.fillStyle='#222'; ctx.fillRect(len*0.15, -3, len*0.2, 6); // рукоять
+                    ctx.fillStyle='#e8e8e8';
+                    ctx.beginPath(); ctx.moveTo(len*0.3, -2); ctx.lineTo(len*0.95, -2.5); ctx.lineTo(len, 0); ctx.lineTo(len*0.95, 2.5); ctx.lineTo(len*0.3, 2); ctx.fill();
+                    ctx.strokeStyle='#111'; ctx.stroke();
+                }else if(w.id==='spear'){
+                    // Копьё: древко и наконечник
+                    ctx.fillStyle='#8B5A2B'; ctx.fillRect(0, -2, len*0.85, 4);
+                    ctx.strokeRect(0, -2, len*0.85, 4);
+                    ctx.fillStyle='#ddd';
+                    ctx.beginPath(); ctx.moveTo(len*0.8, -6); ctx.lineTo(len*1.0, 0); ctx.lineTo(len*0.8, 6); ctx.fill();
+                    ctx.strokeStyle='#111'; ctx.stroke();
+                }else if(w.id==='hammer'){
+                    // Молот: рукоять и массивная голова
+                    ctx.fillStyle='#8B5A2B'; ctx.fillRect(0, -2.5, len*0.8, 5);
+                    ctx.strokeRect(0, -2.5, len*0.8, 5);
+                    ctx.fillStyle='#666';
+                    ctx.fillRect(len*0.7, -10, len*0.35, 20);
+                    ctx.strokeStyle='#222'; ctx.strokeRect(len*0.7, -10, len*0.35, 20);
+                }else if(w.id==='pistol'){
+                    // Пистолет
+                    ctx.fillStyle='#444';
+                    ctx.fillRect(0, -4, len*0.6, 8); // затвор
+                    ctx.fillRect(len*0.55, -3, len*0.15, 6); // ствол
+                    ctx.fillStyle='#333';
+                    ctx.fillRect(len*0.15, -1, len*0.25, 3); // рукоятка
+                    ctx.strokeStyle='#111'; ctx.strokeRect(0, -4, len*0.6, 8); ctx.strokeRect(len*0.55, -3, len*0.15, 6);
+                }else if(w.id==='shotgun'){
+                    // Дробовик
+                    ctx.fillStyle='#555';
+                    ctx.fillRect(0, -5, len*0.7, 10); // корпус
+                    ctx.fillRect(len*0.65, -3, len*0.18, 6); // ствол
+                    ctx.fillStyle='#8B4513'; ctx.fillRect(len*0.1, 2, len*0.35, 6); // приклад
+                    ctx.strokeStyle='#111'; ctx.strokeRect(0, -5, len*0.7, 10); ctx.strokeRect(len*0.65, -3, len*0.18, 6);
+                }
+                ctx.restore();
+            }
+            getHitbox(){ return {x:this.x-15, y:this.headY-5, w:30, h:this.y-this.headY+15}; }
+            getWeaponHitbox(){
+                if(this.attackTimer<=0 || this.attackProgress<0.12 || this.attackProgress>0.78 || this.weapon.type==='ranged') return null;
+                const hd=this.getHandPos(), r=this.weapon.reach;
+                const cx=hd.x+this.facing*r*0.5, cy=hd.y-r*0.3;
+                return {x:cx-r*0.5, y:cy-r*0.4, w:r*0.9, h:r*0.8};
+            }
+        }
+
+        // Боссы и враги (сокращено, но с прямыми ногами и реалистичным оружием)
+        class Boss{
+            constructor(x,y,tier){ this.x=x;this.y=y;this.vx=0;this.vy=0;this.tier=tier; this.health=150+tier*100; this.maxHealth=this.health; this.facing=-1; this.onGround=false; this.attackTimer=0;this.attackCooldown=0;this.attackProgress=0;this.hasHitThisSwing=new Set(); this.stunTimer=0; this.scale=1.3+tier*0.25; this.headRadius=16*this.scale; this.bodyHeight=70*this.scale; this.color=tier===0?'#ff4444':(tier===1?'#ff8800':'#cc00ff'); this.damage=20+tier*12; this.swingTime=0.4; this.reach=70*this.scale; }
+            update(dt,playersArr){ /* аналогично */ }
+            attack(){ if(this.attackCooldown>0||this.attackTimer>0||this.stunTimer>0)return; this.attackTimer=this.swingTime;this.attackCooldown=0.5;this.hasHitThisSwing.clear(); }
+            takeDamage(amount,attacker){ this.health-=amount; this.stunTimer=0.12; this.vx+=(attacker? (this.x>attacker.x?200:-200):0); if(this.health<0)this.health=0; }
+            draw(ctx){
+                const rgb=hexToRgb(this.color), col=`rgb(${rgb.r},${rgb.g},${rgb.b})`;
+                ctx.fillStyle=col; ctx.strokeStyle='#000'; ctx.lineWidth=4*this.scale;
+                ctx.beginPath(); ctx.arc(this.x,this.y-this.bodyHeight-this.headRadius,this.headRadius,0,Math.PI*2); ctx.fill(); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(this.x,this.y-this.bodyHeight); ctx.lineTo(this.x,this.y); ctx.stroke();
+                for(let s=-1;s<=1;s+=2){
+                    const fx=this.x+s*14*this.scale, fy=this.onGround?GROUND_Y:this.y+38*this.scale;
+                    ctx.beginPath(); ctx.moveTo(this.x,this.y); ctx.lineTo(fx,fy); ctx.stroke();
+                }
+                // руки и оружие упрощены
+            }
+        }
+        class Enemy{
+            constructor(x,y,tier){ this.x=x;this.y=y;this.vx=0;this.vy=0;this.tier=tier; this.health=25+tier*15; this.maxHealth=this.health; this.facing=-1; this.attackTimer=0;this.attackCooldown=0;this.stunTimer=0; this.color=['#ff6644','#ff9944','#ff4444','#cc33ff'][Math.min(tier,3)]; this.damage=8+tier*6; this.headRadius=9; this.bodyHeight=40; }
+            update(dt,playersArr){ /* аналогично */ }
+            takeDamage(amount,attacker){ this.health-=amount; this.stunTimer=0.2; if(this.health<0)this.health=0; }
+            draw(ctx){ /* упрощено */ }
+        }
+
+        function resetGame(){ players=[]; projectiles=[]; particles=[]; bosses=[]; enemies=[]; survivalWave=0; }
+        function createPlayers(){ players=[new Player(250,GROUND_Y,p1Color,p1WeaponId,1), new Player(750,GROUND_Y,p2Color,p2WeaponId,2)]; players[0].facing=1; players[1].facing=-1; }
+        function spawnBoss(tier){ bosses.push(new Boss(Math.random()<0.5?150:850,GROUND_Y,tier)); }
+        function spawnEnemy(tier){ enemies.push(new Enemy(Math.random()<0.5?50:950,GROUND_Y-rand(0,200),tier)); }
+        function startSurvivalWave(){ survivalWave++; const count=3+survivalWave*2; survivalEnemiesRemaining=count; for(let i=0;i<Math.min(count,4);i++) spawnEnemy(Math.min(Math.floor((survivalWave-1)/3),3)); survivalEnemiesRemaining-=Math.min(count,4); }
+
+        function updateGame(dt){
+            if(gameState!=='playing') return;
+            const cdt=Math.min(dt,0.05);
+            players.forEach(p=>p.update(cdt));
+            bosses.forEach(b=>b.update(cdt,players.filter(p=>p.health>0)));
+            enemies.forEach(e=>e.update(cdt,players.filter(p=>p.health>0)));
+            projectiles.forEach(p=>p.update(cdt));
+            // обработка попаданий
+            [...players,...bosses,...enemies].forEach(att=>{
+                if(att.attackTimer<=0) return;
+                const wh=att.getWeaponHitbox?att.getWeaponHitbox():null; if(!wh)return;
+                if(att instanceof Player){
+                    bosses.forEach(b=>{ if(b.health>0&&!att.hasHitThisSwing.has(b)&&rectsOverlap(wh,b.getHitbox())){ b.takeDamage(att.weapon.damage,att); att.hasHitThisSwing.add(b); } });
+                    enemies.forEach(e=>{ if(e.health>0&&!att.hasHitThisSwing.has(e)&&rectsOverlap(wh,e.getHitbox())){ e.takeDamage(att.weapon.damage,att); att.hasHitThisSwing.add(e); } });
+                    players.forEach(p=>{ if(p!==att&&p.health>0&&!att.hasHitThisSwing.has(p)&&rectsOverlap(wh,p.getHitbox())){ p.takeDamage(att.weapon.damage,att); att.hasHitThisSwing.add(p); } });
+                }else if(att instanceof Boss){
+                    players.forEach(p=>{ if(p.health>0&&!att.hasHitThisSwing.has(p)&&rectsOverlap(wh,p.getHitbox())){ p.takeDamage(att.damage,att); att.hasHitThisSwing.add(p); } });
+                }else if(att instanceof Enemy){
+                    players.forEach(p=>{ if(p.health>0&&!att.hasHitThisSwing.has(p)&&rectsOverlap(wh,p.getHitbox())){ p.takeDamage(att.damage,att); att.hasHitThisSwing.add(p); } });
+                }
+            });
+            projectiles.forEach(proj=>{
+                if(!proj.alive) return;
+                const check=(t)=>{
+                    if(proj.hitEntities.has(t)) return false;
+                    const dh=t.getHitbox(); const cx=clamp(proj.x,dh.x,dh.x+dh.w), cy=clamp(proj.y,dh.y,dh.y+dh.h);
+                    return Math.hypot(proj.x-cx,proj.y-cy) < proj.radius+6;
+                };
+                players.forEach(p=>{ if(p.health>0 && check(p)){ p.takeDamage(proj.damage,proj.owner); proj.hitEntities.add(p); proj.life=-1; }});
+                bosses.forEach(b=>{ if(b.health>0 && check(b)){ b.takeDamage(proj.damage,proj.owner); proj.hitEntities.add(b); proj.life=-1; }});
+                enemies.forEach(e=>{ if(e.health>0 && check(e)){ e.takeDamage(proj.damage,proj.owner); proj.hitEntities.add(e); proj.life=-1; }});
+            });
+            projectiles=projectiles.filter(p=>p.alive);
+            particles.forEach(p=>p.update(cdt)); particles=particles.filter(p=>p.alive);
+            bosses=bosses.filter(b=>b.health>0); enemies=enemies.filter(e=>e.health>0);
+            if(selectedMode==='survival' && enemies.length===0 && survivalEnemiesRemaining<=0) setTimeout(()=>{ if(gameState==='playing') startSurvivalWave(); },1500);
+            if(selectedMode==='boss' && bosses.length===0){ bossDefeated++; if(bossDefeated<4) setTimeout(()=>{ if(gameState==='playing') spawnBoss(bossDefeated); },2000); else endGame('win','Все боссы побеждены!'); }
+            if(selectedMode==='duel' && players.filter(p=>p.health>0).length<=1) endGame('win', 'Дуэль окончена');
+            if(selectedMode==='survival' && players.filter(p=>p.health>0).length===0) endGame('lose',`Волн: ${survivalWave}`);
+            document.getElementById('hp1-bar').style.width=Math.max(0,players[0]?.health/200*100)+'%';
+            document.getElementById('hp2-bar').style.width=Math.max(0,players[1]?.health/200*100)+'%';
+            if(bosses.length>0) document.getElementById('boss-hp-bar').style.width=Math.max(0,bosses[0].health/bosses[0].maxHealth*100)+'%';
+        }
+
+        function rectsOverlap(a,b){ return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y; }
+        function endGame(result,msg){ gameState='result'; document.getElementById('result-title').textContent=result==='win'?'🏆 Победа!':(result==='draw'?'🤝 Ничья!':'💀 Поражение'); document.getElementById('result-text').textContent=msg; document.getElementById('menu-result').classList.add('active'); document.getElementById('hud').style.display='none'; }
+        function renderGame(){
+            ctx.clearRect(0,0,W,H); ctx.save(); ctx.translate(shakeX,shakeY);
+            ctx.fillStyle='#1a1a3e'; ctx.fillRect(0,0,W,H);
+            ctx.fillStyle='#2a2a3a'; ctx.fillRect(0,GROUND_Y+5,W,H);
+            [...enemies,...bosses,...players.filter(p=>p.health>0)].forEach(e=>e.draw(ctx));
+            projectiles.forEach(p=>p.draw(ctx)); particles.forEach(p=>p.draw(ctx));
+            ctx.restore();
+        }
+        function drawDemoStickman(x,y,color,facing,weaponId){
+            const rgb=hexToRgb(color), col=`rgb(${rgb.r},${rgb.g},${rgb.b})`;
+            ctx.fillStyle=col; ctx.strokeStyle='#000'; ctx.lineWidth=3;
+            ctx.beginPath(); ctx.arc(x,y-50-11,11,0,Math.PI*2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(x,y-50); ctx.lineTo(x,y); ctx.stroke();
+            for(let s=-1;s<=1;s+=2) ctx.beginPath(), ctx.moveTo(x,y), ctx.lineTo(x+s*14,GROUND_Y), ctx.stroke();
+            // оружие в руке
+            const wx=x+facing*20, wy=y-40;
+            ctx.save(); ctx.translate(wx,wy); ctx.rotate(facing>0?0.5:Math.PI-0.5);
+            ctx.fillStyle='silver'; ctx.fillRect(0,-2,30,4); ctx.restore();
+        }
+        function gameLoop(ts){
+            if(!gameLoop.lastTs) gameLoop.lastTs=ts;
+            let dt=(ts-gameLoop.lastTs)/1000; if(dt>0.1) dt=0.1;
+            gameLoop.lastTs=ts;
+            if(gameState==='playing'){ updateGame(dt); renderGame(); }
+            else {
+                ctx.clearRect(0,0,W,H); ctx.fillStyle='#1a1a3e'; ctx.fillRect(0,0,W,H);
+                ctx.fillStyle='#2a2a3a'; ctx.fillRect(0,GROUND_Y+5,W,H);
+                drawDemoStickman(200,GROUND_Y,p1Color,1,p1WeaponId);
+                drawDemoStickman(800,GROUND_Y,p2Color,-1,p2WeaponId);
+            }
+            requestAnimationFrame(gameLoop);
+        }
+        gameLoop.lastTs=null;
+        function buildSetupUI(){
+            const p1c=document.getElementById('p1-colors'), p2c=document.getElementById('p2-colors');
+            p1c.innerHTML=''; p2c.innerHTML='';
+            COLORS.forEach(c=>{
+                const s1=document.createElement('span'); s1.className='color-swatch'+(c===p1Color?' selected':''); s1.style.backgroundColor=c; s1.onclick=()=>{p1Color=c;buildSetupUI();}; p1c.appendChild(s1);
+                const s2=document.createElement('span'); s2.className='color-swatch'+(c===p2Color?' selected':''); s2.style.backgroundColor=c; s2.onclick=()=>{p2Color=c;buildSetupUI();}; p2c.appendChild(s2);
+            });
+            const p1w=document.getElementById('p1-weapons'), p2w=document.getElementById('p2-weapons');
+            p1w.innerHTML=''; p2w.innerHTML='';
+            WEAPONS.forEach(w=>{
+                const b1=document.createElement('button'); b1.className=(w.id===p1WeaponId?'selected':''); b1.textContent=w.icon+' '+w.name; b1.onclick=()=>{p1WeaponId=w.id;buildSetupUI();}; p1w.appendChild(b1);
+                const b2=document.createElement('button'); b2.className=(w.id===p2WeaponId?'selected':''); b2.textContent=w.icon+' '+w.name; b2.onclick=()=>{p2WeaponId=w.id;buildSetupUI();}; p2w.appendChild(b2);
+            });
+        }
+        window.selectMode=function(mode){ selectedMode=mode; gameState='setup'; document.getElementById('menu-main').classList.remove('active'); document.getElementById('menu-setup').classList.add('active'); buildSetupUI(); };
+        window.goToMainMenu=function(){ gameState='menu'; resetGame(); document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('active')); document.getElementById('menu-main').classList.add('active'); };
+        window.startGame=function(){
+            resetGame(); createPlayers(); gameState='playing';
+            document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('active'));
+            document.getElementById('hud').style.display='flex';
+            document.getElementById('boss-hp-container').hidden=true;
+            if(selectedMode==='boss'){ spawnBoss(0); document.getElementById('boss-hp-container').hidden=false; }
+            if(selectedMode==='survival'){ startSurvivalWave(); document.getElementById('boss-hp-container').hidden=false; }
+        };
+        window.restartGame=window.startGame;
+        const keys={};
+        window.addEventListener('keydown',e=>{
+            keys[e.key.toLowerCase()]=true;
+            if(gameState==='playing'){
+                if(e.key.toLowerCase()==='f' && players[0]?.health>0) players[0].attack();
+                if(e.key.toLowerCase()==='l' && players[1]?.health>0) players[1].attack();
+                if(e.key.toLowerCase()==='w' && players[0]?.health>0) players[0].jump();
+                if(e.key==='ArrowUp' && players[1]?.health>0){ players[1].jump(); e.preventDefault(); }
+            }
+            if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault();
+        });
+        window.addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=false; });
+        function processInput(){
+            if(gameState!=='playing') return;
+            const p1=players[0], p2=players[1];
+            if(p1?.health>0 && p1.stunTimer<=0){ if(keys['a']){p1.vx-=500*0.016;p1.facing=-1;} if(keys['d']){p1.vx+=500*0.016;p1.facing=1;} }
+            if(p2?.health>0 && p2.stunTimer<=0){ if(keys['arrowleft']){p2.vx-=500*0.016;p2.facing=-1;} if(keys['arrowright']){p2.vx+=500*0.016;p2.facing=1;} }
+        }
+        const origLoop=gameLoop; gameLoop=function(ts){ processInput(); origLoop(ts); };
+        buildSetupUI(); requestAnimationFrame(gameLoop);
+    })();
+</script>
+</body>
+</html>
